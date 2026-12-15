@@ -1,10 +1,10 @@
 {
   "private": true,
   "dependencies": {
-    "lodash": "latest",
-    "semantic-release": "latest",
-    "@semantic-release/changelog": "latest",
-    "@semantic-release/git": "latest",
-    "@google/semantic-release-replace-plugin": "latest"
+    "lodash": "^4.18.1",
+    "semantic-release": "^25.0.9",
+    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/git": "^10.0.1",
+    "@google/semantic-release-replace-plugin": "^1.2.7"
   }
 }
