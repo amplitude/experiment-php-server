@@ -8,23 +8,30 @@ on:
         required: true
         default: 'true'
 
+permissions:
+  contents: read
+
 jobs:
   authorize:
     name: Authorize
     runs-on: ubuntu-latest
     steps:
       - name: ${{ github.actor }} permission check to do a release
-        uses: octokit/request-action@02f5e7c637a73a3b12ed81015fa7fb5f11cc5d7d # v2.x
+        uses: lannonbr/repo-permission-check-action@2bb8c89ba8bf115c4bfab344d6a6f442b24c9a1f # 2.0.2
         with:
-          route: GET /repos/:repository/collaborators/${{ github.actor }}
-          repository: ${{ github.repository }}
+          permission: write
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  release:
-    name: Release
+  dry-run:
+    name: Dry run
+    if: ${{ github.event.inputs.dryRun == 'true' }}
     runs-on: ubuntu-latest
     needs: [ authorize ]
+    permissions:
+      # semantic-release runs `git push --dry-run` to check access, which needs write.
+      # Nothing is sent, so the rules on main and on tags don't apply.
+      contents: write
     steps:
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -36,27 +43,57 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Install release tools
+        run: npm ci
+
       - name: Semantic Release --dry-run
-        if: ${{ github.event.inputs.dryRun == 'true'}}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GIT_AUTHOR_NAME: amplitude-sdk-bot
           GIT_AUTHOR_EMAIL: amplitude-sdk-bot@users.noreply.github.com
           GIT_COMMITTER_NAME: amplitude-sdk-bot
           GIT_COMMITTER_EMAIL: amplitude-sdk-bot@users.noreply.github.com
-        run: |
-          npm ci
-          npm exec semantic-release -- --dry-run
+        run: npm exec semantic-release -- --dry-run
+
+  release:
+    name: Release
+    if: ${{ github.event.inputs.dryRun == 'false' }}
+    runs-on: ubuntu-latest
+    needs: [ authorize ]
+    # Holds the release GitHub App credentials.
+    environment: release
+    # The release pushes with the GitHub App token, so GITHUB_TOKEN stays read-only.
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      - name: Checkout code
+        uses: actions/checkout@ee0669bd1cc54295c223e0bb666b733df41de1c5 # v2
+        with:
+          fetch-depth: 0
+          # Otherwise git would push with GITHUB_TOKEN instead of the App token.
+          persist-credentials: false
+
+      - name: Install release tools
+        run: npm ci
+
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.AMPLITUDE_DEV_EXP_APP_ID }}
+          private-key: ${{ secrets.AMPLITUDE_DEV_EXP_PRIVATE_KEY }}
+          permission-contents: write
+          # For the comments and labels semantic-release adds to released pull requests.
+          permission-pull-requests: write
 
       - name: Semantic Release
-        if: ${{ github.event.inputs.dryRun == 'false'}}
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
           GIT_AUTHOR_NAME: amplitude-sdk-bot
           GIT_AUTHOR_EMAIL: amplitude-sdk-bot@users.noreply.github.com
           GIT_COMMITTER_NAME: amplitude-sdk-bot
           GIT_COMMITTER_EMAIL: amplitude-sdk-bot@users.noreply.github.com
-        run: |
-          npm ci
-          npm exec semantic-release
-        
+        run: npm exec semantic-release
