@@ -9,6 +9,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\RequestOptions;
 use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * A default {@link HttpClientInterface} implementation that uses Guzzle.
@@ -31,7 +32,7 @@ class GuzzleHttpClient implements HttpClientInterface
 
         // Add middleware for retries
         $handlerStack->push(Middleware::retry(
-            function ($retries, Request $request, $response = null, $exception = null) {
+            function ($retries, RequestInterface $request, $response = null, $exception = null) {
                 // Retry if the maximum number of retries is not reached and an exception occurred
                 return $retries < $this->config['retries'] && $exception instanceof Exception;
             },
